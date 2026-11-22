@@ -24,6 +24,7 @@ const PROVIDERS: Record<ProviderName, () => Promise<ContainerProvider>> = {
   cloudflare: async () => (await import("./cloudflare")).cloudflareProvider,
   "gke-agent-sandbox": async () => (await import("./gke-agent-sandbox")).gkeAgentSandboxProvider,
   "lambda-microvm": async () => (await import("./lambda-microvm")).lambdaMicroVmProvider,
+  "digitalocean-microvm": async () => (await import("./digitalocean-microvm")).digitalOceanMicroVmProvider,
 };
 
 export async function resolveContainerProvider(

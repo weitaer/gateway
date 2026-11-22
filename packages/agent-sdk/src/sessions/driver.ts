@@ -712,7 +712,7 @@ async function runTurnInner(
   let permissionPollTimer: ReturnType<typeof setInterval> | null = null;
   if (agent.confirmation_mode) {
     permissionPollTimer = setInterval(() => {
-      void checkPermissionSentinel(sessionId, sandboxName, provider).catch(
+      void checkPermissionSentinel(sessionId, sandboxName, provider, secrets).catch(
         (err: unknown) => {
           console.warn(`[driver] permission sentinel check failed:`, err);
         },
@@ -732,7 +732,7 @@ async function runTurnInner(
           console.warn(`[driver] tool bridge sentinel check failed:`, err);
         },
       );
-    }, 1000);
+    }, provider.readFile ? 2000 : 1000);
   }
 
   try {
@@ -1329,6 +1329,31 @@ function getPendingConfirmations(): Set<string> {
 }
 
 /**
+ * Read a small text file from a container. Prefers the provider's direct
+ * file API when available (no exec-rate-limit cost, no 4 MiB output cap);
+ * falls back to `cat` via exec for providers without it.
+ */
+async function readContainerText(
+  provider: ContainerProvider,
+  sandboxName: string,
+  filePath: string,
+  secrets: Record<string, string> | undefined,
+  maxBytes = 1_000_000,
+): Promise<string | null> {
+  if (provider.readFile) {
+    const bytes = await provider.readFile(sandboxName, filePath, { secrets, maxBytes });
+    if (!bytes) return null;
+    return Buffer.from(bytes).toString("utf8").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+  }
+  const result = await provider.exec(sandboxName, ["cat", "--", filePath], {
+    secrets,
+    timeoutMs: 5000,
+  });
+  if (result.exit_code !== 0) return null;
+  return result.stdout.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+}
+
+/**
  * Background poller: checks if /tmp/permission-bridge/pending exists on
  * the container. When found, reads request.json, emits
  * `agent.tool_confirmation_request` on the event bus. The hook is still
@@ -1339,29 +1364,39 @@ async function checkPermissionSentinel(
   sessionId: string,
   sandboxName: string,
   provider: ContainerProvider,
+  secrets?: Record<string, string>,
 ): Promise<void> {
   if (getPendingConfirmations().has(sessionId)) return;
 
-  try {
-    const result = await provider.exec(
-      sandboxName,
-      ["test", "-f", PERMISSION_BRIDGE_PENDING_PATH],
-      { timeoutMs: 5000 },
-    );
-    if (result.exit_code !== 0) return; // No pending sentinel
-  } catch {
-    return; // Container exec failed — not fatal
+  // Providers without a direct file API keep the historical `test -f`
+  // sentinel check (and its exec call). Providers with readFile read
+  // request.json directly, which avoids one exec per poll.
+  if (!provider.readFile) {
+    try {
+      const result = await provider.exec(
+        sandboxName,
+        ["test", "-f", PERMISSION_BRIDGE_PENDING_PATH],
+        { secrets, timeoutMs: 5000 },
+      );
+      if (result.exit_code !== 0) return;
+    } catch {
+      return;
+    }
   }
 
-  // Sentinel exists — read the request
+  // Reading request.json directly is safe: it returns null until the hook
+  // has written the request, and readFile goes through the provider's file
+  // API (avoiding the exec rate limit on DigitalOcean MicroVMs).
   let request: { tool_name?: string; tool_input?: unknown; tool_use_id?: string };
   try {
-    const result = await provider.exec(
+    const raw = await readContainerText(
+      provider,
       sandboxName,
-      ["cat", PERMISSION_BRIDGE_REQUEST_PATH],
-      { timeoutMs: 5000 },
+      PERMISSION_BRIDGE_REQUEST_PATH,
+      secrets,
     );
-    request = JSON.parse(result.stdout) as typeof request;
+    if (!raw) return;
+    request = JSON.parse(raw) as typeof request;
   } catch (err) {
     console.warn(`[driver] failed to read permission request for ${sessionId}:`, err);
     return;
@@ -1462,44 +1497,45 @@ export async function checkToolBridgeSentinel(
     return;
   }
 
-  try {
-    const result = await provider.exec(
-      sandboxName,
-      ["test", "-f", TOOL_BRIDGE_PENDING_PATH],
-      { secrets, timeoutMs: 5000 },
-    );
-    if (result.exit_code !== 0) return; // No pending sentinel
-  } catch {
-    return;
+  // Providers without a direct file API keep the historical `test -f`
+  // sentinel check (and its exec call). Providers with readFile read
+  // request.json directly, which avoids one exec per poll.
+  if (!provider.readFile) {
+    try {
+      const result = await provider.exec(
+        sandboxName,
+        ["test", "-f", TOOL_BRIDGE_PENDING_PATH],
+        { secrets, timeoutMs: 5000 },
+      );
+      if (result.exit_code !== 0) return; // No pending sentinel
+    } catch {
+      return;
+    }
   }
 
-  // Sentinel exists — read the request.
+  // Read request.json directly. It returns null until the bridge writes it.
+  // Providers with a native file API avoid the exec rate limit and the
+  // 4 MiB output cap; others fall back to `cat`.
   // The tool bridge writes the full MCP JSON-RPC body to request.json.
   // Two formats are supported:
   //   1. Full MCP: {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"...","arguments":{...}}}
   //   2. Legacy:   {"tool_use_id":1,"name":"...","input":{...}}
   let request: { tool_use_id?: string; name?: string; input?: unknown };
   try {
-    const result = await provider.exec(
-      sandboxName,
-      ["cat", TOOL_BRIDGE_REQUEST_PATH],
-      { secrets, timeoutMs: 5000 },
-    );
-
-    // If cat failed (file missing, permission denied, etc.), the pending
-    // sentinel is stale — remove it so we don't retry every poll interval.
-    if (result.exit_code !== 0) {
-      console.warn(
-        `[driver] tool bridge request file unreadable for ${sessionId} (exit ${result.exit_code}): ${(result.stderr || result.stdout).slice(0, 200)}`,
-      );
-      await provider.exec(sandboxName, ["rm", "-f", TOOL_BRIDGE_PENDING_PATH], { secrets }).catch((err) => {
-        console.warn(`[driver] failed to remove stale tool-bridge sentinel for ${sessionId}:`, err);
-      });
+    const clean = (
+      await readContainerText(provider, sandboxName, TOOL_BRIDGE_REQUEST_PATH, secrets)
+    )?.trim();
+    if (!clean) {
+      // Legacy exec path: `test -f` passed but `cat` failed, so the pending
+      // sentinel is stale. Remove it to stop the retry loop. With readFile,
+      // a null result just means the bridge hasn't written request.json yet.
+      if (!provider.readFile) {
+        await provider.exec(sandboxName, ["rm", "-f", TOOL_BRIDGE_PENDING_PATH], { secrets }).catch((err) => {
+          console.warn(`[driver] failed to remove stale tool-bridge sentinel for ${sessionId}:`, err);
+        });
+      }
       return;
     }
-
-    // Strip sprites HTTP exec control chars (stdout/stderr multiplexing)
-    const clean = result.stdout.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").trim();
 
     if (!clean.startsWith("{")) {
       console.warn(

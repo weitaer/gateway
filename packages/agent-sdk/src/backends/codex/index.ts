@@ -35,7 +35,7 @@ function buildTurn(input: BuildTurnInput): BuildTurnResult {
   return { argv, env, stdin: wrappedPrompt };
 }
 
-const FIRECRACKER_PROVIDERS = new Set(["sprites", "fly", "apple-firecracker"]);
+const FIRECRACKER_PROVIDERS = new Set(["sprites", "fly", "apple-firecracker", "digitalocean-microvm"]);
 
 export const codexBackend: Backend = {
   name: "codex",

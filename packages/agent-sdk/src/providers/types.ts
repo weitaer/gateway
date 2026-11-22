@@ -11,7 +11,7 @@
  * Vault secrets are resolved per-session and passed by the lifecycle/driver.
  */
 
-export type ProviderName = "sprites" | "docker" | "apple-container" | "apple-firecracker" | "podman" | "e2b" | "vercel" | "daytona" | "fly" | "modal" | "mvm" | "anthropic" | "cloudflare" | "gke-agent-sandbox" | "lambda-microvm";
+export type ProviderName = "sprites" | "docker" | "apple-container" | "apple-firecracker" | "podman" | "e2b" | "vercel" | "daytona" | "fly" | "modal" | "mvm" | "anthropic" | "cloudflare" | "gke-agent-sandbox" | "lambda-microvm" | "digitalocean-microvm";
 
 /** Optional provider credential overrides from vault secrets. */
 export type ProviderSecrets = Record<string, string>;
@@ -78,17 +78,43 @@ export interface ContainerProvider {
   /** Force-remove a container (best-effort, does not throw on missing) */
   delete(name: string, secrets?: ProviderSecrets): Promise<void>;
   /** List containers matching an optional prefix (flat, no pagination) */
-  list(opts?: { prefix?: string }): Promise<Array<{ name: string }>>;
+  list(opts?: { prefix?: string; secrets?: ProviderSecrets }): Promise<Array<{ name: string }>>;
 
   /**
    * One-shot execution: run argv in a container and wait for exit.
    * Used by backend setup (install wrapper, install CLI, etc.)
+   *
+   * `truncated` is set by providers whose API caps command output (e.g.
+   * DigitalOcean MicroVMs at 4 MiB). Callers that need the complete output
+   * (file sync, memory sync) must check it and use `readFile` instead.
    */
   exec(
     name: string,
     argv: string[],
     opts?: { stdin?: string; timeoutMs?: number; secrets?: ProviderSecrets },
-  ): Promise<{ stdout: string; stderr: string; exit_code: number }>;
+  ): Promise<{ stdout: string; stderr: string; exit_code: number; truncated?: boolean }>;
+
+  /**
+   * Optional direct file read. Providers with a native file API (currently
+   * DigitalOcean MicroVMs) implement this so large files bypass the command
+   * output cap and avoid one exec per file.
+   *
+   * Returns null when the file does not exist. Implementations should throw
+   * if the underlying file-transfer feature is unavailable.
+   */
+  readFile?(
+    name: string,
+    path: string,
+    opts?: { maxBytes?: number; secrets?: ProviderSecrets },
+  ): Promise<Uint8Array | null>;
+
+  /** Optional direct file write. See `readFile`. */
+  writeFile?(
+    name: string,
+    path: string,
+    data: Uint8Array | string,
+    opts?: { mode?: number; secrets?: ProviderSecrets },
+  ): Promise<void>;
 
   /**
    * Streaming execution: run argv in a container and stream stdout.

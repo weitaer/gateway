@@ -327,20 +327,37 @@ export async function syncContainerFiles(opts: {
       const ext = path.extname(filePath).toLowerCase();
       const isBinary = BINARY_READ_EXTS.has(ext);
 
-      const result = isBinary
-        // Portable base64: pipe through tr to strip newlines (works on GNU, BusyBox, macOS)
-        ? await provider.exec(sandboxName, ["sh", "-c", `base64 < "${filePath}" | tr -d '\\n'`], { secrets, timeoutMs: 15000 })
-        : await provider.exec(sandboxName, ["cat", "--", filePath], { secrets, timeoutMs: 15000 });
+      let data: Buffer | null = null;
 
-      if (result.exit_code !== 0 || !result.stdout) {
-        skipped++;
-        continue;
+      // Prefer the provider's direct file API: no exec rate-limit cost and
+      // no 4 MiB command-output cap (DigitalOcean MicroVMs).
+      if (provider.readFile) {
+        try {
+          const bytes = await provider.readFile(sandboxName, filePath, {
+            secrets,
+            maxBytes: MAX_FILE_SIZE,
+          });
+          if (bytes) data = Buffer.from(bytes);
+        } catch {
+          // File-transfer feature unavailable — fall back to exec below.
+        }
       }
 
-      // Strip sprites control chars from output
-      const raw = result.stdout.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+      if (!data) {
+        const result = isBinary
+          // Portable base64: pipe through tr to strip newlines (works on GNU, BusyBox, macOS)
+          ? await provider.exec(sandboxName, ["sh", "-c", `base64 < "${filePath}" | tr -d '\\n'`], { secrets, timeoutMs: 15000 })
+          : await provider.exec(sandboxName, ["cat", "--", filePath], { secrets, timeoutMs: 15000 });
 
-      const data = isBinary ? Buffer.from(raw.trim(), "base64") : Buffer.from(raw, "utf8");
+        if (result.exit_code !== 0 || !result.stdout) {
+          skipped++;
+          continue;
+        }
+
+        // Strip sprites control chars from output
+        const raw = result.stdout.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+        data = isBinary ? Buffer.from(raw.trim(), "base64") : Buffer.from(raw, "utf8");
+      }
 
       // Size check
       if (data.length > MAX_FILE_SIZE) {

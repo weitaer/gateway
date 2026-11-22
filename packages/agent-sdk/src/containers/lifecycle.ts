@@ -68,6 +68,13 @@ export function wrapProviderWithSecrets(
     startExec: (n, opts) => provider.startExec(n, { ...opts, secrets }),
     create: (opts) => provider.create({ ...opts, secrets }),
     delete: (n, s?) => provider.delete(n, s ?? secrets),
+    list: (o?) => provider.list({ ...o, secrets }),
+    ...(provider.readFile
+      ? { readFile: (n, p, o?) => provider.readFile!(n, p, { ...o, secrets }) }
+      : {}),
+    ...(provider.writeFile
+      ? { writeFile: (n, p, d, o?) => provider.writeFile!(n, p, d, { ...o, secrets }) }
+      : {}),
   };
 }
 

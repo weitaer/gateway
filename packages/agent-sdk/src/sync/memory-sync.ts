@@ -71,13 +71,30 @@ export async function syncMemoryStores(opts: {
     // Sync container -> DB
     for (const [relPath, absPath] of containerFileMap) {
       try {
-        const result = await provider.exec(
-          sandboxName,
-          ["cat", "--", absPath],
-          { secrets, timeoutMs: 10000 },
-        );
-        if (result.exit_code !== 0) continue;
-        const content = result.stdout.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+        let content: string | null = null;
+        if (provider.readFile) {
+          try {
+            const bytes = await provider.readFile(sandboxName, absPath, {
+              secrets,
+              maxBytes: 50 * 1024 * 1024,
+            });
+            if (bytes) {
+              content = Buffer.from(bytes).toString("utf8").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+            }
+          } catch {
+            // File-transfer feature unavailable — fall back to exec below.
+          }
+        }
+
+        if (content == null) {
+          const result = await provider.exec(
+            sandboxName,
+            ["cat", "--", absPath],
+            { secrets, timeoutMs: 10000 },
+          );
+          if (result.exit_code !== 0) continue;
+          content = result.stdout.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+        }
 
         const existing = dbMemoryMap.get(relPath);
         if (existing) {
