@@ -82,7 +82,7 @@ echo "GEMINI_API_KEY: ${GEMINI_API_KEY:+set}"
   ```
 - Alternatively, add to `.env`: `echo "ANTHROPIC_API_KEY=sk-..." >> .env` and restart the server.
 
-Allowed settings keys: `anthropic_api_key`, `openai_api_key`, `gemini_api_key`, `factory_api_key`, `claude_token`, `sprite_token`, `e2b_api_key`, `vercel_token`, `daytona_api_key`, `fly_api_token`, `modal_token_id`.
+Allowed settings keys: `anthropic_api_key`, `openai_api_key`, `gemini_api_key`, `factory_api_key`, `claude_token`, `sprite_token`, `e2b_api_key`, `vercel_token`, `daytona_api_key`, `fly_api_token`, `modal_token_id`, `digitalocean_token`, `digitalocean_microvm_image`, `digitalocean_microvm_region`, `digitalocean_microvm_cpus`, `digitalocean_microvm_memory_mib`, `digitalocean_microvm_idle_timeout`.
 
 **Do NOT proceed past this step until at least one backend key is confirmed working.**
 

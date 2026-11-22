@@ -119,7 +119,7 @@ Secret keys (credentials) are always returned masked — the raw value is never 
 { "key": "anthropic_api_key", "value": "sk-ant-••••••••••lAQR", "configured": true, "masked": true }
 ```
 
-Non-secret keys (`vercel_team_id`, `vercel_project_id`, `fly_app_name`, `saved_repositories`, `skills_feed_url`, `skills_index_url`) are returned verbatim.
+Non-secret keys (`vercel_team_id`, `vercel_project_id`, `fly_app_name`, `digitalocean_microvm_image`, `digitalocean_microvm_region`, `digitalocean_microvm_cpus`, `digitalocean_microvm_memory_mib`, `digitalocean_microvm_idle_timeout`, `saved_repositories`, `skills_feed_url`, `skills_index_url`) are returned verbatim.
 
 ### Writable keys
 
@@ -142,6 +142,12 @@ The following keys are accepted by the settings API. All others return `400 Bad 
 | `vercel_team_id` | no | Vercel team ID |
 | `vercel_project_id` | no | Vercel project ID |
 | `fly_app_name` | no | Fly.io app name |
+| `digitalocean_token` | yes | DigitalOcean API token (`microvm:read/create/update/delete`) |
+| `digitalocean_microvm_image` | no | DigitalOcean MicroVM OCI image (linux/amd64, long-running CMD) |
+| `digitalocean_microvm_region` | no | MicroVM region (default from `/v2/microvms/options`) |
+| `digitalocean_microvm_cpus` | no | MicroVM vCPUs (default `2`) |
+| `digitalocean_microvm_memory_mib` | no | MicroVM memory in MiB (default `4096`) |
+| `digitalocean_microvm_idle_timeout` | no | Auto-pause idle timeout (default `1h`) |
 | `skills_feed_url` | no | Custom skills catalog feed URL |
 | `skills_index_url` | no | Custom skills catalog index URL |
 | `saved_repositories` | no | UI-persisted repository list |

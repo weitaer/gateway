@@ -3,7 +3,7 @@ title: Provider Comparison
 description: Side-by-side comparison of all sandbox providers — latency, cost, isolation, and when to use each.
 ---
 
-AgentStep Gateway supports 11 container providers. This guide compares them across the dimensions that matter for production use: startup latency, cost, isolation model, and operational requirements.
+AgentStep Gateway supports 14 container providers. This guide compares them across the dimensions that matter for production use: startup latency, cost, isolation model, and operational requirements.
 
 ## Quick comparison
 
@@ -21,6 +21,7 @@ AgentStep Gateway supports 11 container providers. This guide compares them acro
 | `modal` | Cloud | ~3s | gVisor sandbox | Pay-per-use | GPU workloads |
 | `gke-agent-sandbox` | Cloud | ~0.2s (warm pool) | Pod + gVisor/Kata | Pay-per-use (GKE) | Kubernetes-native, ultra-scale |
 | `lambda-microvm` | Cloud | sub-second (snapshot) | Firecracker microVM | Pay-per-use (AWS) | Stateful, suspend/resume |
+| `digitalocean-microvm` | Cloud | ~10s | Firecracker microVM | Pay-per-use (DO) | Auto pause/resume, simple REST |
 | `anthropic` | Cloud | Anthropic-managed | Anthropic-managed | $0.08/session-hour | Anthropic parity |
 
 ## Choosing a provider
@@ -51,6 +52,8 @@ AgentStep Gateway supports 11 container providers. This guide compares them acro
 
 **AWS Lambda MicroVMs** (`provider: "lambda-microvm"`) launches Firecracker-backed, stateful sandboxes from a snapshot (`LAMBDA_MICROVM_SNAPSHOT`) with full lifecycle control — launch, suspend, resume, terminate — and up to 8-hour runtimes. Each microVM exposes a dedicated HTTPS endpoint that the provider drives for exec. Best for state-heavy workloads that idle between bursts (suspend/resume reclaims cost) and strong per-tenant isolation. Auth is standard AWS credentials (the control plane is SigV4-signed).
 
+**DigitalOcean MicroVMs** (`provider: "digitalocean-microvm"`) run a `linux/amd64` OCI image in a Firecracker microVM in `mkc1`. The provider uses the native REST control plane, auto-pause/auto-resume, and an uploaded console script with non-TTY stdio: short commands use `/exec`, while turns stream over the console WebSocket. Best when you already use DigitalOcean and want a simple, self-contained microVM provider without a separate bridge image; the image still needs a long-running default CMD.
+
 ### For Anthropic compatibility
 
 **Anthropic** (`provider: "anthropic"`) proxies sessions to Anthropic's hosted Managed Agents. Your agent config stays local; execution happens on Anthropic's infrastructure. Use this for a hybrid setup where some workloads run locally and others on Anthropic.
@@ -73,8 +76,9 @@ AgentStep Gateway supports 11 container providers. This guide compares them acro
 | `daytona` | Container (cloud-managed) | Cloud-managed | Cloud provider breach |
 | `gke-agent-sandbox` | Pod + gVisor/Kata + default-deny netpol | gVisor interceptor / separate kernel | gVisor/Kata + host exploit |
 | `lambda-microvm` | Firecracker microVM | Separate kernel | Hypervisor exploit |
+| `digitalocean-microvm` | Firecracker microVM | Separate kernel | Hypervisor exploit |
 
-For security-sensitive workloads, prefer microVM-based providers (E2B, Fly, apple-firecracker, lambda-microvm) or gVisor-based (Modal, gke-agent-sandbox).
+For security-sensitive workloads, prefer microVM-based providers (E2B, Fly, apple-firecracker, lambda-microvm, digitalocean-microvm) or gVisor-based (Modal, gke-agent-sandbox).
 
 ### Credential requirements
 
@@ -90,6 +94,7 @@ For security-sensitive workloads, prefer microVM-based providers (E2B, Fly, appl
 | `daytona` | `DAYTONA_API_KEY` | `.env` or vault |
 | `fly` | `FLY_API_TOKEN` + `FLY_APP_NAME` | `.env` or vault |
 | `modal` | `MODAL_TOKEN_ID` + `MODAL_TOKEN_SECRET` | `.env`, `~/.modal.toml`, or vault |
+| `digitalocean-microvm` | `DIGITALOCEAN_TOKEN` + `DIGITALOCEAN_MICROVM_IMAGE` | `.env` or settings (token can also be a vault entry) |
 
 ### NPM dependencies
 
@@ -122,6 +127,7 @@ These are lazy-loaded at runtime. If missing, the gateway throws a clear error w
 | `daytona` | No (toolbox API) | Yes | Yes |
 | `fly` | No (buffered) | Yes | Yes |
 | `modal` | Yes (gRPC stream) | Yes | Yes |
+| `digitalocean-microvm` | Yes (console WebSocket) | Yes | Yes (file upload) |
 
 Providers without streaming exec still work — the turn driver buffers output and delivers events after the exec completes. Token-by-token streaming is available with providers that support it.
 

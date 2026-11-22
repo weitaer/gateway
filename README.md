@@ -54,7 +54,7 @@ The agent spins up a container, runs the CLI, streams tool calls and messages ba
 ## What You Get
 
 - **Any agent engine** -- Claude Code, OpenAI Codex, OpenCode, Gemini CLI, Factory, Pi. Switch with one field.
-- **11 sandbox providers** -- Docker, Podman, Apple Container, Sprites, E2B, Vercel, Daytona, Fly, Modal, and more.
+- **15 sandbox providers** -- Docker, Podman, Apple Container, Sprites, E2B, Vercel, Daytona, Fly, Modal, DigitalOcean MicroVMs, and more.
 - **Custom tools** -- define tools on your agent, callers execute them server-side. Full `agent.custom_tool_use` / `user.custom_tool_result` round-trip.
 - **Vault-encrypted secrets** -- AES-256-GCM at rest. API keys, tokens, and credentials never returned in plaintext.
 - **Web UI included** -- React dashboard for chat, session replay, analytics. Embedded in the CLI binary, zero extra setup.
