@@ -5,7 +5,7 @@ import { waitForEnvironment } from "./environments.js";
 import { runChatLoop } from "./chat-loop.js";
 
 const LOCAL_PROVIDERS = ["docker", "apple-container", "apple-firecracker", "podman", "mvm"];
-const CLOUD_PROVIDERS = ["anthropic", "sprites", "e2b", "vercel", "daytona", "fly", "modal", "gke-agent-sandbox", "lambda-microvm"];
+const CLOUD_PROVIDERS = ["anthropic", "sprites", "e2b", "vercel", "daytona", "fly", "modal", "gke-agent-sandbox", "lambda-microvm", "digitalocean-microvm"];
 
 const ENGINES = ["claude", "opencode", "codex", "gemini", "factory", "pi"] as const;
 type Engine = typeof ENGINES[number];
@@ -24,7 +24,7 @@ export function registerQuickstartCommand(parent: Command): void {
     .description("Create agent + environment + session and start chatting")
     .option("--engine <engine>", "Agent harness: claude, opencode, codex, gemini, factory, pi", "claude")
     .option("--model <model>", "Model (defaults per engine)")
-    .option("--provider <provider>", "Provider: sprites, docker, apple-container, podman, e2b, vercel, daytona, fly, modal, mvm, gke-agent-sandbox, lambda-microvm", "sprites")
+    .option("--provider <provider>", "Provider: sprites, docker, apple-container, podman, e2b, vercel, daytona, fly, modal, mvm, gke-agent-sandbox, lambda-microvm, digitalocean-microvm", "sprites")
     .action(async (opts) => {
       const b = await initBackend();
       const verbose = parent.opts().verbose ?? false;
@@ -396,16 +396,18 @@ const PROVIDER_TOKENS: Record<string, TokenField[]> = {
     { envVar: "AWS_SECRET_ACCESS_KEY", settingKey: "aws_secret_access_key", label: "AWS Secret Access Key" },
     { envVar: "LAMBDA_MICROVM_SNAPSHOT", settingKey: "lambda_microvm_snapshot", label: "Lambda MicroVM Snapshot ID" },
   ],
+  "digitalocean-microvm": [
+    { envVar: "DIGITALOCEAN_TOKEN", settingKey: "digitalocean_token", label: "DigitalOcean API Token (microvm:read/create/update/delete)" },
+    { envVar: "DIGITALOCEAN_MICROVM_IMAGE", settingKey: "digitalocean_microvm_image", label: "MicroVM Image (linux/amd64, long-running CMD)" },
+  ],
 };
 
 /** Is the field populated from env or settings? */
 async function fieldPresent(field: TokenField): Promise<boolean> {
   if (process.env[field.envVar]) return true;
   try {
-    const { getConfig } = await import("@agentstep/agent-sdk/config");
-    const cfg = getConfig() as Record<string, unknown>;
-    const camelKey = field.settingKey.replace(/_([a-z])/g, (_: string, c: string) => c.toUpperCase());
-    return Boolean(cfg[camelKey]);
+    const { readSetting } = await import("@agentstep/agent-sdk/config");
+    return Boolean(readSetting(field.settingKey));
   } catch {
     return false;
   }

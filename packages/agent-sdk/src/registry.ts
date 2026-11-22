@@ -46,7 +46,7 @@ export interface ProviderInfo {
   id:
     | "sprites" | "docker" | "podman" | "apple-container" | "apple-firecracker"
     | "e2b" | "vercel" | "daytona" | "fly" | "modal" | "anthropic" | "cloudflare"
-    | "gke-agent-sandbox" | "lambda-microvm";
+    | "gke-agent-sandbox" | "lambda-microvm" | "digitalocean-microvm";
   /** UI display label. */
   label: string;
   /** Where this provider runs. Affects discoverability in the UI. */
@@ -101,6 +101,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   { id: "cloudflare",        label: "Cloudflare Sandbox",        kind: "cloud", secret: { key: "CLOUDFLARE_API_TOKEN", label: "Cloudflare API Token", placeholder: "..." } },
   { id: "gke-agent-sandbox", label: "Google GKE Agent Sandbox",  kind: "cloud", secret: { key: "GKE_TOKEN",         label: "GKE Bearer Token",      placeholder: "gcloud auth print-access-token" } },
   { id: "lambda-microvm",    label: "AWS Lambda MicroVM",        kind: "cloud", secret: { key: "AWS_ACCESS_KEY_ID",  label: "AWS Access Key ID",     placeholder: "AKIA..." } },
+  { id: "digitalocean-microvm", label: "DigitalOcean MicroVM",  kind: "cloud", secret: { key: "DIGITALOCEAN_TOKEN", label: "DigitalOcean API Token", placeholder: "dop_v1_..." } },
 ] as const;
 
 /** Engine ids as a tuple suitable for zod's `z.enum(...)` constructor. */

@@ -19,6 +19,12 @@ const NON_SECRET_KEYS = new Set([
   "gke_sandbox_image",
   "aws_region",
   "lambda_microvm_snapshot",
+  // DigitalOcean MicroVM non-secret config (image, region, sizing, idle).
+  "digitalocean_microvm_image",
+  "digitalocean_microvm_region",
+  "digitalocean_microvm_cpus",
+  "digitalocean_microvm_memory_mib",
+  "digitalocean_microvm_idle_timeout",
   // Skills catalog URL overrides — URLs, not secrets.
   "skills_feed_url",
   "skills_index_url",
@@ -35,6 +41,11 @@ const ALLOWED_KEYS = [
   "gke_token",
   // AWS Lambda MicroVM credentials
   "aws_access_key_id", "aws_secret_access_key", "aws_session_token",
+  // DigitalOcean MicroVM credentials + non-secret config
+  "digitalocean_token",
+  "digitalocean_microvm_image", "digitalocean_microvm_region",
+  "digitalocean_microvm_cpus", "digitalocean_microvm_memory_mib",
+  "digitalocean_microvm_idle_timeout",
   // Provider identifiers (not secrets but pair with credentials)
   "vercel_team_id", "vercel_project_id", "fly_app_name",
   "gke_api_server", "gke_ca_data", "gke_sandbox_namespace", "gke_sandbox_image",

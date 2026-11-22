@@ -1,10 +1,10 @@
 import { routeWrap, jsonOk } from "../http";
 import { resolveContainerProvider } from "../providers/registry";
-import { getConfig } from "../config/index";
+import { getConfig, readEnvOrSetting } from "../config/index";
 import type { AvailabilityResult, ProviderName } from "../providers/types";
 
 const LOCAL_PROVIDERS: ProviderName[] = ["docker", "apple-container", "podman"];
-const CLOUD_PROVIDERS: ProviderName[] = ["sprites", "e2b", "vercel", "daytona", "fly", "modal", "gke-agent-sandbox", "lambda-microvm"];
+const CLOUD_PROVIDERS: ProviderName[] = ["sprites", "e2b", "vercel", "daytona", "fly", "modal", "gke-agent-sandbox", "lambda-microvm", "digitalocean-microvm"];
 
 const CLOUD_KEY_MAP: Record<string, string> = {
   sprites: "SPRITE_TOKEN",
@@ -15,6 +15,7 @@ const CLOUD_KEY_MAP: Record<string, string> = {
   modal: "MODAL_TOKEN_ID",
   "gke-agent-sandbox": "GKE_TOKEN",
   "lambda-microvm": "AWS_ACCESS_KEY_ID",
+  "digitalocean-microvm": "DIGITALOCEAN_TOKEN",
 };
 
 async function checkLocalProvider(name: ProviderName): Promise<AvailabilityResult> {
@@ -33,8 +34,8 @@ function checkCloudProvider(name: string): AvailabilityResult {
   const envVar = CLOUD_KEY_MAP[name];
   if (!envVar) return { available: true };
 
-  // Check env var and config (for sprites)
-  if (process.env[envVar]) return { available: true };
+  // Check env first, then the settings table (quickstart/UI persist there).
+  if (readEnvOrSetting(envVar)) return { available: true };
   if (name === "sprites") {
     const config = getConfig();
     if (config.spriteToken) return { available: true };

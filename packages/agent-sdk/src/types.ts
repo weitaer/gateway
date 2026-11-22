@@ -200,7 +200,7 @@ export type EnvironmentState = "preparing" | "ready" | "failed";
 
 export interface EnvironmentConfig {
   type: "cloud" | "self_hosted";
-  provider?: "sprites" | "docker" | "apple-container" | "apple-firecracker" | "podman" | "e2b" | "vercel" | "daytona" | "fly" | "modal" | "mvm" | "anthropic" | "gke-agent-sandbox" | "lambda-microvm";
+  provider?: "sprites" | "docker" | "apple-container" | "apple-firecracker" | "podman" | "e2b" | "vercel" | "daytona" | "fly" | "modal" | "mvm" | "anthropic" | "gke-agent-sandbox" | "lambda-microvm" | "digitalocean-microvm";
   packages?: {
     apt?: string[];
     cargo?: string[];

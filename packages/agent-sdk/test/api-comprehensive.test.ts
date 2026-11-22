@@ -1885,6 +1885,9 @@ describe("Settings", () => {
       "gemini_api_key", "factory_api_key", "claude_token",
       "e2b_api_key", "vercel_token", "daytona_api_key",
       "fly_api_token", "modal_token_id",
+      "digitalocean_token", "digitalocean_microvm_image",
+      "digitalocean_microvm_region", "digitalocean_microvm_cpus",
+      "digitalocean_microvm_memory_mib", "digitalocean_microvm_idle_timeout",
     ];
     for (const key of keys) {
       const res = await handlePutSetting(
