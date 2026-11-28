@@ -12,7 +12,7 @@ Pre-release hardening pass. Intermediate 0.5.x releases are tracked on
 ### Added
 
 - **DigitalOcean MicroVM provider** (`digitalocean-microvm`) — Firecracker
-  microVMs in `mkc1` over the native `/v2/microvms` REST API. Short commands
+  microVMs over the native `/v2/microvms` REST API. Short commands
   use `/exec`; turns stream over the console WebSocket with a FIFO-pumped,
   non-TTY wrapper (no 4 MiB output cap, no exec polling). Supports
   `readFile`/`writeFile` via the MicroVM files API, auto-pause/resume, and

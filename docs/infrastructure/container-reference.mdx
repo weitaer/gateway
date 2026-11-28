@@ -21,7 +21,7 @@ AgentStep Gateway runs agent backends inside isolated containers or sandboxes. E
 | `modal` | Cloud | Modal sandboxes | `MODAL_TOKEN_ID` + `MODAL_TOKEN_SECRET`, `modal` npm package |
 | `gke-agent-sandbox` | Cloud | Google GKE Agent Sandbox (`Sandbox` CRD) | `GKE_API_SERVER`, `GKE_TOKEN` |
 | `lambda-microvm` | Cloud | AWS Lambda MicroVMs (Firecracker) | AWS credentials, `LAMBDA_MICROVM_SNAPSHOT` |
-| `digitalocean-microvm` | Cloud | DigitalOcean MicroVMs (Firecracker, `mkc1`) | `DIGITALOCEAN_TOKEN`, `DIGITALOCEAN_MICROVM_IMAGE` |
+| `digitalocean-microvm` | Cloud | DigitalOcean MicroVMs (Firecracker) | `DIGITALOCEAN_TOKEN`, `DIGITALOCEAN_MICROVM_IMAGE` |
 | `mvm` | Local | Alias for `apple-firecracker` | Same as `apple-firecracker` |
 
 ## Provider details
@@ -122,7 +122,7 @@ Uses [AWS Lambda MicroVMs](https://aws.amazon.com/lambda/lambda-microvms/) — F
 
 ### digitalocean-microvm
 
-Uses [DigitalOcean MicroVMs](https://docs.digitalocean.com/products/microvms/) — Firecracker-backed, hardware-isolated sandboxes with automatic pause/resume and a REST control plane (`/v2/microvms`). MicroVMs are currently available in `mkc1` only.
+Uses [DigitalOcean MicroVMs](https://docs.digitalocean.com/products/microvms/) — Firecracker-backed, hardware-isolated sandboxes with automatic pause/resume and a REST control plane (`/v2/microvms`). MicroVMs are currently available in `mkc1`, but the provider does not hardcode a region: creation uses `DIGITALOCEAN_MICROVM_REGION` or the team's current `/v2/microvms/options` `default_region`, so new regions are picked up automatically.
 
 - **Credentials**: `DIGITALOCEAN_TOKEN` with `microvm:read`, `microvm:create`, `microvm:update`, and `microvm:delete` scopes.
 - **Image**: `DIGITALOCEAN_MICROVM_IMAGE` — a `linux/amd64` OCI image whose default CMD stays running. The image needs `sh`, `base64`, `dd`, `mkfifo`, `head`, `tail`, `kill`, `stty`, plus whatever the engine needs (node/npm for claude/opencode installs):
@@ -136,7 +136,7 @@ Uses [DigitalOcean MicroVMs](https://docs.digitalocean.com/products/microvms/) �
 - **Exec**: short commands use `POST /v2/microvms/{id}/exec` (60s, no stdin). Long commands and turns use the console WebSocket with a FIFO-pumped, non-TTY wrapper, so there is no 4 MiB output cap and no 60-command/minute polling.
 - **File transfer**: stdin, stderr, and large file sync use `PUT/GET /v2/microvms/{id}/files` when the team's `file_transfer` feature is enabled; stdin falls back to base64 chunks through short exec calls otherwise. Free-trial accounts cannot use file transfer; large file sync is unavailable there.
 - **Ingress**: disabled (`ingress: false`); no public URL is created. Commands run through the control plane.
-- **UI note**: the web environment dialog currently collects the token only; set `DIGITALOCEAN_MICROVM_IMAGE` (and optional region/size/idle) via `.env`, `PUT /v1/settings`, or the CLI quickstart.
+- **UI**: the Add Environment dialog collects the token and MicroVM image. The onboarding flow collects only the token; set the image in settings/`.env` before using DO there.
 - **Restart recovery**: store `DIGITALOCEAN_TOKEN` in `.env` or gateway settings (not only in an agent vault) so startup health checks and orphan cleanup can list/delete MicroVMs.
 
 ## ContainerProvider interface

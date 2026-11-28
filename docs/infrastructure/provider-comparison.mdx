@@ -52,7 +52,7 @@ AgentStep Gateway supports 14 container providers. This guide compares them acro
 
 **AWS Lambda MicroVMs** (`provider: "lambda-microvm"`) launches Firecracker-backed, stateful sandboxes from a snapshot (`LAMBDA_MICROVM_SNAPSHOT`) with full lifecycle control — launch, suspend, resume, terminate — and up to 8-hour runtimes. Each microVM exposes a dedicated HTTPS endpoint that the provider drives for exec. Best for state-heavy workloads that idle between bursts (suspend/resume reclaims cost) and strong per-tenant isolation. Auth is standard AWS credentials (the control plane is SigV4-signed).
 
-**DigitalOcean MicroVMs** (`provider: "digitalocean-microvm"`) run a `linux/amd64` OCI image in a Firecracker microVM in `mkc1`. The provider uses the native REST control plane, auto-pause/auto-resume, and an uploaded console script with non-TTY stdio: short commands use `/exec`, while turns stream over the console WebSocket. Best when you already use DigitalOcean and want a simple, self-contained microVM provider without a separate bridge image; the image still needs a long-running default CMD.
+**DigitalOcean MicroVMs** (`provider: "digitalocean-microvm"`) run a `linux/amd64` OCI image in a Firecracker microVM in a DigitalOcean region discovered from `/v2/microvms/options` or set via `DIGITALOCEAN_MICROVM_REGION`. The provider uses the native REST control plane, auto-pause/auto-resume, and an uploaded console script with non-TTY stdio: short commands use `/exec`, while turns stream over the console WebSocket. Best when you already use DigitalOcean and want a simple, self-contained microVM provider without a separate bridge image; the image still needs a long-running default CMD.
 
 ### For Anthropic compatibility
 

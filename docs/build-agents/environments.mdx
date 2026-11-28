@@ -72,7 +72,7 @@ The `provider` field on `self_hosted` environments is optional. If omitted, the 
 | Daytona | `daytona` | Daytona cloud workspaces. |
 | Fly.io | `fly` | Fly Machines. |
 | Modal | `modal` | Modal serverless containers. |
-| DigitalOcean MicroVM | `digitalocean-microvm` | Firecracker microVMs in `mkc1`; requires `DIGITALOCEAN_TOKEN` + image. |
+| DigitalOcean MicroVM | `digitalocean-microvm` | Firecracker microVMs (region from `/v2/microvms/options` or `DIGITALOCEAN_MICROVM_REGION`); requires `DIGITALOCEAN_TOKEN` + image. |
 | Anthropic | `anthropic` | Sync-and-proxy to Anthropic's hosted Managed Agents. |
 
 Local providers (`docker`, `podman`, `apple-container`, `apple-firecracker`, `mvm`) have availability checked at environment creation time. Cloud providers (`sprites`, `e2b`, `vercel`, `daytona`, `fly`, `modal`, `gke-agent-sandbox`, `lambda-microvm`, `digitalocean-microvm`) rely on API credentials stored in vaults or environment variables and are not pre-flight validated.
