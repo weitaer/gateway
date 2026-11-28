@@ -22,7 +22,7 @@ import { runSweep } from "./sessions/sweeper";
 import { getRuntime } from "./state";
 import { runTurn } from "./sessions/driver";
 import { enqueueTurn } from "./queue";
-import { reconcileOrphanSandboxes, reconcileDockerOrphanSandboxes, fillWarmPools } from "./containers/lifecycle";
+import { reconcileOrphanSandboxes, reconcileDockerOrphanSandboxes, reconcileDigitalOceanOrphanSandboxes, fillWarmPools } from "./containers/lifecycle";
 import { installShutdownHandlers } from "./shutdown";
 import { nowMs } from "./util/clock";
 import { tryResolveProvider } from "./providers/registry";
@@ -143,10 +143,21 @@ async function doInit(): Promise<void> {
       console.warn("[init] orphan reconcile (docker) failed:", err);
     });
 
-  // 3c. Warm model registry cache (non-blocking)
+  // 3c. DigitalOcean MicroVM orphan reconcile (best-effort, non-blocking)
+  reconcileDigitalOceanOrphanSandboxes()
+    .then((r) => {
+      if (r.deleted > 0) {
+        console.log(`[init] reconciled ${r.deleted} orphan DigitalOcean MicroVMs, kept ${r.kept}`);
+      }
+    })
+    .catch((err) => {
+      console.warn("[init] orphan reconcile (digitalocean-microvm) failed:", err);
+    });
+
+  // 3d. Warm model registry cache (non-blocking)
   import("./lib/model-registry").then((m) => m.getModels().catch(() => {}));
 
-  // 3d. Pre-fill warm container pools (background, non-blocking).
+  // 3e. Pre-fill warm container pools (background, non-blocking).
   fillWarmPools().catch((err) => {
     console.warn("[init] warm pool fill failed:", err);
   });

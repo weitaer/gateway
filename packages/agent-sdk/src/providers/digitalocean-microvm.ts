@@ -29,7 +29,7 @@
  *   DIGITALOCEAN_MICROVM_IMAGE         required — linux/amd64 OCI image whose
  *                                      default CMD stays running (e.g. node:22 +
  *                                      CMD ["sleep","infinity"])
- *   DIGITALOCEAN_MICROVM_REGION        default from /options (mkc1)
+ *   DIGITALOCEAN_MICROVM_REGION        default from /options (never hardcoded)
  *   DIGITALOCEAN_MICROVM_CPUS          default 2   (must pair with memory)
  *   DIGITALOCEAN_MICROVM_MEMORY_MIB    default 4096
  *   DIGITALOCEAN_MICROVM_IDLE_TIMEOUT  default 1h  (clamped to account max)
@@ -233,7 +233,7 @@ interface DoLimiters {
 }
 
 type GlobalWithDoState = typeof globalThis & {
-  __caDoVms?: Map<string, { id: string }>;
+  __caDoVms?: Map<string, { id: string; region?: string }>;
   __caDoOptions?: Map<string, { at: number; value: DoOptions }>;
   __caDoLimiters?: Map<string, DoLimiters>;
 };
@@ -308,15 +308,15 @@ function featureEnabled(options: DoOptions | null, name: string): boolean | null
   return entry ? entry.enabled !== false : null;
 }
 
-function vmCacheKey(endpoint: string, token: string, region: string, name: string): string {
-  return `${endpoint}|${fingerprint(token)}|${region}|${name}`;
+function vmCacheKey(endpoint: string, token: string, name: string): string {
+  return `${endpoint}|${fingerprint(token)}|${name}`;
 }
 
-function cacheVm(key: string, id: string): void {
-  g.__caDoVms!.set(key, { id });
+function cacheVm(key: string, id: string, region?: string): void {
+  g.__caDoVms!.set(key, { id, region });
 }
 
-function cachedVm(key: string): { id: string } | undefined {
+function cachedVm(key: string): { id: string; region?: string } | undefined {
   return g.__caDoVms!.get(key);
 }
 
@@ -324,18 +324,29 @@ function clearVm(key: string): void {
   g.__caDoVms!.delete(key);
 }
 
-async function resolveRegion(secrets?: ProviderSecrets): Promise<string> {
+/**
+ * Region for *creation* only. Regions are a DigitalOcean rollout detail, so
+ * never hardcode one: use the explicit config or the team's current
+ * `/v2/microvms/options` default. Lookups/deletes/exec are id-based and do
+ * not need a region.
+ */
+async function resolveCreateRegion(secrets?: ProviderSecrets): Promise<string> {
   const configured = val(secrets, "DIGITALOCEAN_MICROVM_REGION");
   if (configured) return configured;
   const options = await getOptions(secrets);
-  return options?.default_region ?? "mkc1";
+  if (options?.default_region) return options.default_region;
+  throw new Error(
+    "DIGITALOCEAN_MICROVM_REGION is not set and /v2/microvms/options did not report a default region; set DIGITALOCEAN_MICROVM_REGION explicitly",
+  );
 }
 
 interface DoVm {
   id?: string;
   name?: string;
+  region?: string;
   state?: string;
   failure_reason?: string;
+  created_at?: string;
 }
 
 interface DoListResponse {
@@ -347,7 +358,6 @@ async function findByName(
   name: string,
   secrets?: ProviderSecrets,
 ): Promise<DoVm | null> {
-  const region = await resolveRegion(secrets);
   const data = await jsonRequest<DoListResponse>(
     `/v2/microvms?name=${encodeURIComponent(name)}&per_page=200`,
     { secrets, timeoutMs: 30_000 },
@@ -355,8 +365,9 @@ async function findByName(
   const match = (data.microvms ?? []).find((vm) => vm.name === name && vm.id);
   if (match?.id) {
     cacheVm(
-      vmCacheKey(endpointOf(secrets), tokenOf(secrets), region, name),
+      vmCacheKey(endpointOf(secrets), tokenOf(secrets), name),
       match.id,
+      match.region,
     );
     return match;
   }
@@ -369,8 +380,7 @@ async function resolveVmId(
 ): Promise<string | null> {
   const endpoint = endpointOf(secrets);
   const token = tokenOf(secrets);
-  const region = await resolveRegion(secrets);
-  const key = vmCacheKey(endpoint, token, region, name);
+  const key = vmCacheKey(endpoint, token, name);
   const hit = cachedVm(key);
   if (hit) return hit.id;
   const found = await findByName(name, secrets);
@@ -1238,8 +1248,7 @@ async function resolveConfig(secrets?: ProviderSecrets): Promise<ResolvedConfig>
   const maxIdle = options?.account_limits?.max_idle_timeout_seconds;
   if (maxIdle && idleSeconds > maxIdle) idleSeconds = maxIdle;
 
-  const configuredRegion = val(secrets, "DIGITALOCEAN_MICROVM_REGION");
-  const region = configuredRegion ?? options?.default_region ?? "mkc1";
+  const region = await resolveCreateRegion(secrets);
 
   if (options) {
     const size = options.sizes?.find((s) => s.cpu === cpus && s.memory === memory);
@@ -1369,8 +1378,9 @@ export const digitalOceanMicroVmProvider: ContainerProvider = {
       if (!vm?.id) throw new Error("DigitalOcean MicroVM create response missing microvm.id");
       createdId = vm.id;
       cacheVm(
-        vmCacheKey(config.endpoint, config.token, config.region, name),
+        vmCacheKey(config.endpoint, config.token, name),
         vm.id,
+        vm.region ?? config.region,
       );
       await waitForRunning(vm, name, secrets);
     } catch (err) {
@@ -1392,8 +1402,9 @@ export const digitalOceanMicroVmProvider: ContainerProvider = {
             );
           }
           cacheVm(
-            vmCacheKey(config.endpoint, config.token, config.region, name),
+            vmCacheKey(config.endpoint, config.token, name),
             existing.id,
+            existing.region ?? config.region,
           );
           await waitForRunning(existing, name, secrets);
           return;
@@ -1408,8 +1419,7 @@ export const digitalOceanMicroVmProvider: ContainerProvider = {
     if (!id) return;
     const endpoint = endpointOf(secrets);
     const token = tokenOf(secrets);
-    const region = await resolveRegion(secrets);
-    const key = vmCacheKey(endpoint, token, region, name);
+    const key = vmCacheKey(endpoint, token, name);
 
     // DO returns 400 while a MicroVM is still creating or a checkpoint is
     // being captured. Wait up to ~60s before giving up.
@@ -1446,9 +1456,8 @@ export const digitalOceanMicroVmProvider: ContainerProvider = {
     const prefix = opts?.prefix ?? "ca-sess-";
     const endpoint = endpointOf(opts?.secrets);
     const token = tokenOf(opts?.secrets);
-    const region = await resolveRegion(opts?.secrets);
 
-    const found: Array<{ name: string }> = [];
+    const found: Array<{ name: string; createdAt?: number }> = [];
     let next: string | null =
       `/v2/microvms?per_page=200&name=${encodeURIComponent(prefix)}`;
     let pages = 0;
@@ -1461,8 +1470,13 @@ export const digitalOceanMicroVmProvider: ContainerProvider = {
       });
       for (const vm of data.microvms ?? []) {
         if (!vm.id || !vm.name) continue;
-        cacheVm(vmCacheKey(endpoint, token, region, vm.name), vm.id);
-        if (vm.name.startsWith(prefix)) found.push({ name: vm.name });
+        cacheVm(vmCacheKey(endpoint, token, vm.name), vm.id, vm.region);
+        if (vm.name.startsWith(prefix)) {
+          found.push({
+            name: vm.name,
+            createdAt: vm.created_at ? Date.parse(vm.created_at) : undefined,
+          });
+        }
       }
       const nextLink: string | undefined = data.links?.pages?.next;
       next = nextLink ? new URL(nextLink, endpoint).toString() : null;

@@ -20,12 +20,14 @@ import os from "node:os";
 const releaseSessionMock = vi.fn(async () => {});
 const reconcileOrphanSandboxesMock = vi.fn(async () => ({ deleted: 0, kept: 0 }));
 const reconcileDockerOrphanSandboxesMock = vi.fn(async () => ({ deleted: 0, kept: 0 }));
+const reconcileDigitalOceanOrphanSandboxesMock = vi.fn(async () => ({ deleted: 0, kept: 0 }));
 
 // Hoisted mock — must be at module top.
 vi.mock("../src/containers/lifecycle", () => ({
   releaseSession: releaseSessionMock,
   reconcileOrphanSandboxes: reconcileOrphanSandboxesMock,
   reconcileDockerOrphanSandboxes: reconcileDockerOrphanSandboxesMock,
+  reconcileDigitalOceanOrphanSandboxes: reconcileDigitalOceanOrphanSandboxesMock,
   acquireForFirstTurn: vi.fn(async () => "ca-sess-fake"),
   fillWarmPools: vi.fn(async () => {}),
 }));

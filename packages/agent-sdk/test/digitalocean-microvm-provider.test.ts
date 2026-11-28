@@ -65,7 +65,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 const OPTIONS = {
-  default_region: "mkc1",
+  default_region: "nyc1",
   sizes: [
     { cpu: 1, memory: 2048, disk: 50, available: true },
     { cpu: 2, memory: 4096, disk: 80, available: true },
@@ -150,7 +150,6 @@ beforeEach(() => {
 
   process.env.DIGITALOCEAN_TOKEN = "dop_v1_test";
   process.env.DIGITALOCEAN_MICROVM_IMAGE = "ghcr.io/acme/sandbox:1";
-  process.env.DIGITALOCEAN_MICROVM_REGION = "mkc1";
 });
 
 afterEach(() => {
@@ -174,14 +173,14 @@ describe("DigitalOcean MicroVM provider", () => {
     expect((await digitalOceanMicroVmProvider.checkAvailability!()).available).toBe(true);
   });
 
-  it("create posts the resolved region/size and clamps idle to the account max", async () => {
+  it("create discovers the region from /options instead of hardcoding mkc1", async () => {
     process.env.DIGITALOCEAN_MICROVM_IDLE_TIMEOUT = "4h";
     await digitalOceanMicroVmProvider.create({ name: "ca-sess-test" });
 
     expect(createBodies).toHaveLength(1);
     expect(createBodies[0]).toMatchObject({
       name: "ca-sess-test",
-      region: "mkc1",
+      region: "nyc1",
       size: { cpu: 2, memory: 4096 },
       source: { oci_ref: "ghcr.io/acme/sandbox:1" },
       ingress: false,
@@ -191,6 +190,31 @@ describe("DigitalOcean MicroVM provider", () => {
     });
     // create + poll
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/v2/microvms/vm-1"))).toBe(true);
+  });
+
+  it("explicit region overrides the /options default", async () => {
+    process.env.DIGITALOCEAN_MICROVM_REGION = "sfo3";
+    await digitalOceanMicroVmProvider.create({ name: "ca-sess-test" });
+    expect(createBodies[0].region).toBe("sfo3");
+  });
+
+  it("fails clearly when no region is configured and /options has no default", async () => {
+    fetchMock.mockImplementation(async (input: any, init: any = {}) => {
+      const u = new URL(typeof input === "string" ? input : input.url);
+      const method = String(init.method ?? "GET").toUpperCase();
+      if (u.pathname === "/v2/microvms/options") {
+        return json({ ...OPTIONS, default_region: undefined });
+      }
+      if (u.pathname === "/v2/microvms" && method === "POST") {
+        return json({ microvm: { id: "vm-1", state: "creating" } }, 201);
+      }
+      throw new Error(`unexpected ${method} ${u.pathname}`);
+    });
+
+    await expect(
+      digitalOceanMicroVmProvider.create({ name: "ca-sess-test" }),
+    ).rejects.toThrow(/DIGITALOCEAN_MICROVM_REGION/);
+    expect(createBodies).toHaveLength(0);
   });
 
   it("create cleans up its own VM when it fails", async () => {

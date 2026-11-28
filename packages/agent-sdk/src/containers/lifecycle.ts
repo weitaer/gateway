@@ -27,6 +27,7 @@ import { getEnvironment, getEnvironmentRow, listEnvironments } from "../db/envir
 import {
   getSession,
   getSessionRow,
+  listSessionSandboxNames,
   setSessionSandbox,
 } from "../db/sessions";
 import { appendEvent } from "../sessions/bus";
@@ -947,6 +948,72 @@ export async function reconcileDockerOrphanSandboxes(): Promise<{ deleted: numbe
       deleted++;
     }
   }
+  return { deleted, kept };
+}
+
+/**
+ * Reconcile orphaned DigitalOcean MicroVMs. IDs are not persisted, so this
+ * lists `ca-sess-*` names and compares them to non-archived session rows,
+ * then removes stale `ca-env-tpl-*` package-setup templates.
+ *
+ * Token must be available from env or gateway settings (not only a vault)
+ * for the sweeper/startup path to authenticate.
+ */
+export async function reconcileDigitalOceanOrphanSandboxes(): Promise<{ deleted: number; kept: number }> {
+  let deleted = 0;
+  let kept = 0;
+
+  const envs = listEnvironments({ includeArchived: true, limit: 1000 });
+  if (!envs.some((e) => e.config?.provider === "digitalocean-microvm")) {
+    return { deleted: 0, kept: 0 };
+  }
+
+  const provider = await tryResolveProvider({ envConfigProvider: "digitalocean-microvm" });
+  if (!provider) return { deleted: 0, kept: 0 };
+
+  const liveNames = new Set(listSessionSandboxNames());
+
+  let sessions: Array<{ name: string }> = [];
+  try {
+    sessions = await provider.list({ prefix: SANDBOX_NAME_PREFIX });
+  } catch (err) {
+    console.warn(
+      "[reconcile] DigitalOcean session listing failed (store the token in env/settings for orphan cleanup):",
+      err,
+    );
+    return { deleted: 0, kept: 0 };
+  }
+
+  for (const vm of sessions) {
+    if (liveNames.has(vm.name)) {
+      kept++;
+      continue;
+    }
+    await provider.delete(vm.name).catch((err) => {
+      console.warn(`[reconcile] failed to delete DigitalOcean MicroVM ${vm.name}:`, err);
+    });
+    deleted++;
+  }
+
+  // `ca-env-tpl-*` VMs are short-lived package-setup templates. Delete only
+  // ones older than 10 minutes so a concurrent setup is not interrupted.
+  try {
+    const templates = await provider.list({ prefix: "ca-env-tpl-" });
+    const staleBefore = nowMs() - 10 * 60_000;
+    for (const vm of templates) {
+      if (!vm.createdAt || vm.createdAt > staleBefore) {
+        kept++;
+        continue;
+      }
+      await provider.delete(vm.name).catch((err) => {
+        console.warn(`[reconcile] failed to delete DigitalOcean template ${vm.name}:`, err);
+      });
+      deleted++;
+    }
+  } catch (err) {
+    console.warn("[reconcile] DigitalOcean template listing failed:", err);
+  }
+
   return { deleted, kept };
 }
 

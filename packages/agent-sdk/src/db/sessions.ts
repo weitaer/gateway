@@ -1,5 +1,5 @@
 import { DEFAULT_TENANT_ID } from "./tenants";
-import { eq, and, isNull, lt, gt, gte, lte, inArray, sql } from "drizzle-orm";
+import { eq, and, isNull, isNotNull, lt, gt, gte, lte, inArray, sql } from "drizzle-orm";
 import { getDrizzle, schema } from "./drizzle";
 import { getAgent } from "./agents";
 import { newId } from "../util/ids";
@@ -341,6 +341,27 @@ export function archiveSession(id: string): boolean {
     .where(and(eq(schema.sessions.id, id), isNull(schema.sessions.archived_at)))
     .run();
   return res.changes > 0;
+}
+
+/**
+ * Names of every sandbox still referenced by a non-archived session.
+ * Used by provider orphan reconciliation.
+ */
+export function listSessionSandboxNames(): string[] {
+  const db = getDrizzle();
+  const rows = db
+    .select({ sandbox_name: schema.sessions.sandbox_name })
+    .from(schema.sessions)
+    .where(
+      and(
+        isNotNull(schema.sessions.sandbox_name),
+        isNull(schema.sessions.archived_at),
+      ),
+    )
+    .all();
+  return rows
+    .map((r) => r.sandbox_name)
+    .filter((name): name is string => Boolean(name));
 }
 
 export function listSessions(opts: {

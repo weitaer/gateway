@@ -78,7 +78,7 @@ export interface ContainerProvider {
   /** Force-remove a container (best-effort, does not throw on missing) */
   delete(name: string, secrets?: ProviderSecrets): Promise<void>;
   /** List containers matching an optional prefix (flat, no pagination) */
-  list(opts?: { prefix?: string; secrets?: ProviderSecrets }): Promise<Array<{ name: string }>>;
+  list(opts?: { prefix?: string; secrets?: ProviderSecrets }): Promise<Array<{ name: string; createdAt?: number }>>;
 
   /**
    * One-shot execution: run argv in a container and wait for exit.

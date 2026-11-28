@@ -28,7 +28,7 @@ import {
   listIdleSessions,
   updateSessionStatus,
 } from "../db/sessions";
-import { releaseSession, reconcileOrphanSandboxes, reconcileDockerOrphanSandboxes } from "../containers/lifecycle";
+import { releaseSession, reconcileOrphanSandboxes, reconcileDockerOrphanSandboxes, reconcileDigitalOceanOrphanSandboxes } from "../containers/lifecycle";
 import { expireWarm } from "../containers/warm-pool";
 import { tryResolveProvider } from "../providers/registry";
 import { getEnvironment } from "../db/environments";
@@ -70,6 +70,11 @@ export async function runSweep(): Promise<void> {
       if (!(e instanceof Error) || !e.message.includes("ENOENT")) {
         console.warn("[sweeper] reconcile docker failed:", e);
       }
+    }
+    try {
+      await reconcileDigitalOceanOrphanSandboxes();
+    } catch (e) {
+      console.warn("[sweeper] reconcile digitalocean-microvm failed:", e);
     }
     try {
       await evictExpiredWarmContainers();
