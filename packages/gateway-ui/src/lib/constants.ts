@@ -19,7 +19,7 @@ export const MODELS = FALLBACK_MODELS;
 export const ENGINES = Object.keys(FALLBACK_MODELS);
 
 export const LOCAL_PROVIDERS = ["docker", "apple-container", "podman"] as const;
-export const CLOUD_PROVIDERS = ["anthropic", "sprites", "e2b", "vercel", "daytona", "fly", "modal", "gke-agent-sandbox", "lambda-microvm"] as const;
+export const CLOUD_PROVIDERS = ["anthropic", "sprites", "e2b", "vercel", "daytona", "fly", "modal", "gke-agent-sandbox", "lambda-microvm", "digitalocean-microvm"] as const;
 export const PROVIDERS = [...LOCAL_PROVIDERS, ...CLOUD_PROVIDERS] as const;
 
 export const PROVIDER_TOKENS: Record<string, { key: string; label: string; placeholder: string }> = {
@@ -32,6 +32,7 @@ export const PROVIDER_TOKENS: Record<string, { key: string; label: string; place
   modal: { key: "MODAL_TOKEN_ID", label: "Modal Token ID", placeholder: "..." },
   "gke-agent-sandbox": { key: "GKE_TOKEN", label: "GKE Bearer Token", placeholder: "gcloud auth print-access-token" },
   "lambda-microvm": { key: "AWS_ACCESS_KEY_ID", label: "AWS Access Key ID", placeholder: "AKIA..." },
+  "digitalocean-microvm": { key: "DIGITALOCEAN_TOKEN", label: "DigitalOcean API Token", placeholder: "dop_v1_..." },
 };
 
 export const ENGINE_KEYS: Record<string, { key: string; label: string }> = {

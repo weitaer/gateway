@@ -20,6 +20,7 @@ const PROVIDER_DOMAINS: Record<string, string> = {
   fly: "fly.io",
   modal: "modal.com",
   anthropic: "anthropic.com",
+  "digitalocean-microvm": "digitalocean.com",
 };
 
 function maskKey(key: string): string {

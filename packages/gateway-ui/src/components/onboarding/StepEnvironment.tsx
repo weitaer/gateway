@@ -22,6 +22,7 @@ const PROVIDER_DOMAINS: Record<string, string> = {
   daytona: "daytona.io",
   fly: "fly.io",
   modal: "modal.com",
+  "digitalocean-microvm": "digitalocean.com",
 };
 
 export type EnvResult =

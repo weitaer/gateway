@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,48 @@ const TOKEN_TO_SETTING: Record<string, string> = {
   DAYTONA_API_KEY: "daytona_api_key",
   FLY_API_TOKEN: "fly_api_token",
   MODAL_TOKEN_ID: "modal_token_id",
+  GKE_TOKEN: "gke_token",
+  AWS_ACCESS_KEY_ID: "aws_access_key_id",
+  DIGITALOCEAN_TOKEN: "digitalocean_token",
+};
+
+interface ExtraField {
+  settingKey: string;
+  label: string;
+  placeholder: string;
+}
+
+/**
+ * Provider config that isn't a single credential and therefore isn't in
+ * PROVIDER_TOKENS. These are written to /v1/settings (non-secret).
+ */
+const PROVIDER_EXTRA_FIELDS: Record<string, ExtraField[]> = {
+  "digitalocean-microvm": [
+    {
+      settingKey: "digitalocean_microvm_image",
+      label: "MicroVM Image",
+      placeholder: "ghcr.io/acme/sandbox:latest (linux/amd64, long-running CMD)",
+    },
+  ],
+  "lambda-microvm": [
+    {
+      settingKey: "aws_secret_access_key",
+      label: "AWS Secret Access Key",
+      placeholder: "AWS secret access key",
+    },
+    {
+      settingKey: "lambda_microvm_snapshot",
+      label: "Lambda MicroVM Snapshot",
+      placeholder: "snap-... or ARN",
+    },
+  ],
+  "gke-agent-sandbox": [
+    {
+      settingKey: "gke_api_server",
+      label: "GKE API Server",
+      placeholder: "https://...",
+    },
+  ],
 };
 
 interface Props {
@@ -28,9 +70,34 @@ export function CreateEnvironmentDialog({ open, onOpenChange }: Props) {
   const [name, setName] = useState("");
   const [provider, setProvider] = useState("docker");
   const [token, setToken] = useState("");
+  const [extraValues, setExtraValues] = useState<Record<string, string>>({});
 
   const tokenInfo = PROVIDER_TOKENS[provider];
   const needsToken = !!tokenInfo;
+  const extraFields = PROVIDER_EXTRA_FIELDS[provider] ?? [];
+
+  // Prefill non-secret provider settings (image, snapshot, API server) so
+  // they don't have to be re-entered for every environment.
+  useEffect(() => {
+    setExtraValues({});
+    if (extraFields.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      for (const field of extraFields) {
+        try {
+          const data = await api<{ value?: string | null }>(`/settings/${field.settingKey}`);
+          if (!cancelled) {
+            setExtraValues((prev) => ({ ...prev, [field.settingKey]: data.value ?? "" }));
+          }
+        } catch {
+          // Not configured yet — leave blank.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [provider]);
 
   async function handleCreate() {
     if (!name.trim()) return;
@@ -41,9 +108,16 @@ export function CreateEnvironmentDialog({ open, onOpenChange }: Props) {
           await api("/settings", { method: "PUT", body: JSON.stringify({ key: settingKey, value: token.trim() }) });
         }
       }
+      for (const field of extraFields) {
+        const value = extraValues[field.settingKey]?.trim();
+        if (value) {
+          await api("/settings", { method: "PUT", body: JSON.stringify({ key: field.settingKey, value }) });
+        }
+      }
       await create.mutateAsync({ name: name.trim(), config: { provider } });
       setName("");
       setToken("");
+      setExtraValues({});
       toast.success("Environment created");
       onOpenChange(false);
     } catch (err: unknown) {
@@ -87,6 +161,22 @@ export function CreateEnvironmentDialog({ open, onOpenChange }: Props) {
               <p className="text-xs text-muted-foreground/60">Saved to server settings for provider access.</p>
             </div>
           )}
+          {extraFields.map((field) => (
+            <div key={field.settingKey} className="flex flex-col gap-1.5">
+              <Label className="text-xs text-muted-foreground">{field.label}</Label>
+              <Input
+                placeholder={field.placeholder}
+                value={extraValues[field.settingKey] ?? ""}
+                onChange={(e) =>
+                  setExtraValues((prev) => ({ ...prev, [field.settingKey]: e.target.value }))
+                }
+                className="w-full font-mono text-foreground"
+              />
+              <p className="text-xs text-muted-foreground/60">
+                Saved to server settings. Required unless already set in .env.
+              </p>
+            </div>
+          ))}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button className="bg-cta-gradient text-black hover:opacity-90" onClick={handleCreate} disabled={!name.trim() || create.isPending}>Create</Button>
